@@ -1,31 +1,53 @@
 # Finite intervention proofs
 
-This Lean 4 project checks the mathematical core of the comparisons in the accompanying paper. It contains no model weights, prompts, intervention records, or manuscript files.
+This project formalizes the mathematics of a finite change to a scalar or vector readout. It includes a general register program, vector differentiation and integration, a normalized layer, two explicit failures of proxy error bounds, and a complex polynomial calculation.
 
-## Reproduce
+## Reproduction
 
-Use the Lean toolchain pinned by this project. Mathlib is pinned in the Lake manifest. From the repository root run
+Use the toolchain in `lean-toolchain`. The manifest pins mathlib and its transitive dependencies. Run these commands from the repository root.
 
 ```sh
-lake exe cache get Mathlib.Analysis.Calculus.Taylor Mathlib.Tactic.Linarith Mathlib.Tactic.FieldSimp Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Analysis.SpecialFunctions.ExpDeriv
+lake exe cache get Mathlib.Analysis.Calculus.Taylor \
+  Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.Calculus.Deriv.Inv \
+  Mathlib.Analysis.Calculus.Deriv.Comp Mathlib.Analysis.Calculus.Deriv.Prod \
+  Mathlib.Analysis.Calculus.FDeriv.Symmetric Mathlib.Analysis.InnerProductSpace.Calculus \
+  Mathlib.Analysis.Complex.Basic Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus \
+  Mathlib.Tactic.Linarith Mathlib.Tactic.FieldSimp Mathlib.Tactic.Ring Mathlib.Tactic.Positivity
 lake build
 lake env lean -t0 Audit.lean
 ```
 
-The first command retrieves prebuilt mathlib dependencies. No GPU or Python runtime is needed. The last command requests kernel checking at trust level zero and lists the axioms of every named result in this project. The expected dependencies are a subset of `propext`, `Classical.choice` and `Quot.sound`.
+The first command retrieves precompiled dependencies. The last one requests trust level zero and lists the axiom dependencies of all 103 public theorems, including helper lemmas, across 12 modules. Expected dependencies are a subset of `propext`, `Classical.choice` and `Quot.sound`. The private auxiliary estimate in Normalization is checked as a dependency of the public results.
 
-## What is checked
+## How to read the development
 
-| Paper argument | Lean file | Results and hypotheses |
-| --- | --- | --- |
-| Local and finite accuracy | [Path](CertChord/Path.lean) | `lens_gap`, `lens_wins_iff` and `hvp_wins_iff` compare absolute errors, including negative quadratic coefficients. The ratio criterion requires a nonzero coefficient. |
-| Taylor residual and bias | [Path](CertChord/Path.lean) | `line_bound`, `scalar_defect`, `bias_floor` and `averaged_floor` prove the quadratic residual and the bias floor. `step_bound` and `path_bound` give the third-order local and nonuniform summed bounds. For convenience the formal scalar functions are globally smooth to the stated order. Derivative bounds are needed only on the step interiors. |
-| A finite acyclic computation | [Graph](CertChord/Graph.lean) | `telescope` replaces one register update at a time. The state type can store the entire register file. `full_coverage` checks exactness when all writes agree along the full execution. |
-| A graph error budget | [Graph](CertChord/Graph.lean) | `graph_budget` proves the bound from the local discrepancy and suffix sensitivity conditions in `Valid`. `total_scale` and `tangent_budget` factor out the common squared radius. `dual_budget` proves the forward and reverse envelope identity for any finite index set. Establishing those conditions for a given vector-valued primitive remains an obligation of the application. |
-| Frozen rows and instabilities | [Path](CertChord/Path.lean) and [Graph](CertChord/Graph.lean) | `frozen_corrected` bounds the residual of a fixed differentiable error path after its linear correction. `relay` and `no_quadratic_bound` demonstrate linear leakage. `gate_lower` proves the lower bound given the scaled recurrence. |
-| Bridge choice | [Selection](CertChord/Selection.lean) | `top_mass` proves optimal retained mass at a threshold, with arbitrary ties. `selection_regret` bounds the loss for a uniformly accurate proxy. The premises require a fixed target vector and a uniform approximation bound. |
-| Attention and failure cases | [Selection](CertChord/Selection.lean) | `probability_shift` and `softmax_bound` bound logit reweighting on a specified subset of keys. `two_key_failure` and `flat_bridge` disprove two proposed universal score bounds. |
+### 1. Local prediction and the finite change
+
+| Module | Main arguments |
+| --- | --- |
+| [Path](CertChord/Path.lean) | `lens_wins_iff` and `hvp_wins_iff` compare errors including negative curvature. `averaged_floor` gives a first-order obstruction to repairing a biased linear term. `path_bound` sums the third-order remainder on any increasing mesh. Here the scalar path is globally smooth to the specified order, with bounds needed on the step interiors. |
+| [Curvature](CertChord/Curvature.lean) | `second_chain` separates incoming acceleration from a local quadratic source. `group_replacement` and `readout_replacement` replace a fixed group by anchor tangents. `tangent_conservation` sums the lost readout curvatures for any finite partition. A nonlinear readout can be a last register before the continuous linear projection. |
+| [Remainder](CertChord/Remainder.lean) | `vector_remainder` and `vector_bias` are exact Banach-valued integral identities. `quadratic_iff_no_leakage` characterizes quadratic error on a right neighborhood in terms of the missing directional derivative under a segment Hessian bound. |
+
+### 2. Graph replacements
+
+| Module | Main arguments |
+| --- | --- |
+| [Graph](CertChord/Graph.lean) | `telescope` compares two programs with the same input using full prefixes and comparison suffixes. `full_coverage` gives exactness on agreeing trajectories. `graph_budget` adds local bounds. `dual_budget` cancels weighted edge terms in forward and reverse recurrences. |
+| [Segment](CertChord/Segment.lean) | `segment_ftc`, `segment_average` and `graph_integral` integrate derivatives on the actual replacement segments. `injected_defects` reconstructs the opposite program by induction. `simultaneous_exact` proves two simultaneous injection formulas, with the full program traversed in the negative direction of the approximate defects. |
+| [VectorTaylor](CertChord/VectorTaylor.lean) | `vector_taylor_bound` proves the sharp factor one half for normed spaces without assuming completeness. `vector_taylor_sharp` rules out smaller universal constants. `chain_derivative_bound` controls downstream products of operator norms. `tangent_valid` and `frozen_valid` discharge the local obligations in `Graph.Valid` from the given derivative bounds. |
+
+### 3. Operations, scores and controls
+
+| Module | Main arguments |
+| --- | --- |
+| [Normalization](CertChord/Normalization.lean) | The gain and preprocessing maps are continuous linear operators. `normalize_native` identifies the native denominator. The remaining lemmas prove the value bound, Fréchet derivative, contraction of the normalized rank-one correction and a second derivative norm bound. No claim of optimality is made for the second derivative coefficient three. |
+| [Radius](CertChord/Radius.lean) | `den_real` identifies the real restriction of the bilinear continuation. `den_rescale` handles direction scaling. `den_roots` proves the modulus of both roots of the first normalization denominator. A zero centered direction is treated separately. |
+| [Selection](CertChord/Selection.lean) | `top_mass` and `selection_regret` require fixed weights. `softmax_bound` proves the exponential probability envelope. `two_key_failure` and `flat_bridge` exhibit failures of stronger claims about the empirical proxy. |
+| [Attention](CertChord/Attention.lean) | `head_shift` and `head_bound` combine key-induced probability shifts with vector value shifts supported on the chosen keys. No inner product is needed on the value space. |
+| [Solver](CertChord/Solver.lean) | `solver_velocity` and `solver_acceleration` differentiate a smooth parameterized update. Symmetry of the second Fréchet derivative accounts for the factor two multiplying the mixed term. |
+| [Mixed](CertChord/Mixed.lean) | `mixed_frechet` identifies a common four-corner contrast with an iterated integral in two directions. `four_corner_consistency` bounds the discrepancy between reconstructions of the same corners. |
 
 ## Scope
 
-The graph program is deterministic and topologically ordered. Each comparison substitutes an update on a common state type. Readout differences become differences of effects when both programs agree at the clean input. For a mask selected from the query, the derivative claims apply after fixing that mask. The project proves no correctness claim for a particular checkpoint, GPU implementation, learned data distribution or empirical ranking. The paper gives the vector calculus, operation-specific derivations, complex-radius examples and the connection to model interventions separately.
+The formalized claims are conditional on the hypotheses in each statement. In particular, the mask is fixed when differentiating. The graph states may store a whole register file. To apply a graph identity to a model, its updates must represent the intended computation and agree at the clean input. The available calculus does not certify any specific GPU execution, network weights, generalization claim, score calibration, or numerical winding search. The polynomial roots are local candidates. A scalar output may cancel a singularity or encounter another one earlier.

@@ -124,3 +124,32 @@ theorem no_quadratic_bound (c : ℝ) (hc : 0 ≤ c) :
   exact ⟨t,ht,ht1,by nlinarith [mul_lt_mul_of_pos_right ht2 ht]⟩
 
 end CertChord
+
+namespace CertChord
+
+/-- A forward discrepancy recurrence and a reverse sensitivity recurrence
+give a single weighted bound. This algebraic result allows any finite index set.
+Acyclicity is sufficient for construction of the two recurrences, but is not
+needed for the cancellation proof once the hypotheses hold. -/
+theorem dual_budget {ι : Type*} (s : Finset ι)
+    (err defect readout back : ι → ℝ) (edge : ι → ι → ℝ)
+    (positive : ∀ i ∈ s, 0 ≤ back i)
+    (forward : ∀ i ∈ s, err i ≤ defect i + ∑ j ∈ s, edge i j * err j)
+    (reverse : ∀ j ∈ s, back j = readout j + ∑ i ∈ s, back i * edge i j) :
+    ∑ j ∈ s, readout j * err j ≤ ∑ i ∈ s, back i * defect i := by
+  have upper : ∑ i ∈ s, back i * err i ≤
+      (∑ i ∈ s, back i * defect i) + ∑ i ∈ s, ∑ j ∈ s, back i * edge i j * err j := by
+    rw [← Finset.sum_add_distrib]
+    apply Finset.sum_le_sum
+    intro i hi
+    have h := mul_le_mul_of_nonneg_left (forward i hi) (positive i hi)
+    simpa only [mul_add, Finset.mul_sum, mul_assoc] using h
+  have decomp : ∑ j ∈ s, back j * err j =
+      (∑ j ∈ s, readout j * err j) + ∑ i ∈ s, ∑ j ∈ s, back i * edge i j * err j := by
+    rw [Finset.sum_comm (s := s) (t := s), ← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro j hj
+    rw [← Finset.sum_mul, ← add_mul, ← reverse j hj]
+  exact le_of_add_le_add_right (decomp ▸ upper)
+
+end CertChord

@@ -24,3 +24,4 @@ import CertChord
 #print axioms CertChord.softmax_bound
 #print axioms CertChord.two_key_failure
 #print axioms CertChord.flat_bridge
+#print axioms CertChord.dual_budget
